@@ -41,3 +41,21 @@
  .table-page-controls{width:100%;justify-content:space-between}
  .table-page-controls button{min-width:84px}
 }
+
+/* Guia de primeiros passos para a base inicial do gestor */
+.setup-panel{margin-top:18px}
+.setup-progress{font-size:10px;font-weight:800;color:#8a6828;background:#f8f1e2;padding:8px 10px;border-radius:18px;white-space:nowrap}
+.setup-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.setup-step{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:start;padding:14px;border:1px solid #e9edf2;border-radius:11px;background:#fbfcfd}
+.setup-step.done{background:#f7fbf8;border-color:#dceee3}
+.setup-step-number{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#f4ead4;color:#8a6828;font-size:11px;font-weight:800}
+.setup-step.done .setup-step-number{background:#dff1e6;color:#26754d}
+.setup-step-copy{min-width:0}
+.setup-step-copy b{display:block;color:#26364b;font-size:11px;line-height:1.4}
+.setup-step-copy small{display:block;color:#8995a4;font-size:10px;line-height:1.5;margin-top:5px}
+.setup-step-status{display:block;margin-top:8px;color:#9a762e;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+.setup-step.done .setup-step-status{color:#26754d}
+.setup-action{grid-column:2;justify-self:start;margin-top:2px;font-size:10px;padding:8px 11px}
+.setup-note{margin:14px 0 0;padding:11px 13px;border-left:3px solid var(--gold);background:#fcf8ef;color:#7a6743;font-size:10px;line-height:1.6}
+@media(max-width:1050px){.setup-steps{grid-template-columns:1fr}}
+@media(max-width:720px){.setup-panel{padding:16px}.setup-panel .panel-head{align-items:flex-start}.setup-step{grid-template-columns:28px minmax(0,1fr)}.setup-action{width:100%;grid-column:1/-1}.setup-progress{font-size:9px}}
