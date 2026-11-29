@@ -39,3 +39,13 @@ O usuário precisa existir em Authentication e ter um perfil ativo com papel `ge
 Esta é uma base inicial conectada, ainda não uma versão operacional completa. Neste estágio, a interface libera login somente para perfis gestores ativos; a área própria do motorista ainda está em desenvolvimento e não deve ser considerada disponível. O bloqueio evita que um perfil motorista entre no painel do gestor, mas ainda não entrega ao motorista suas telas operacionais. Também precisam ser implementados e testados os fluxos completos de motorista, anexos privados no Storage, cálculo de consumo tanque-cheio a tanque-cheio, comissão e fechamento completos, regras de pedágio, relatórios financeiros detalhados, auditoria completa e validação de todos os campos contra o schema real. O painel Financeiro é um resumo gerencial preliminar, não um fechamento contábil. As telas de documentos e histórico são somente de consulta. Não há publicação configurada.
 
 Antes de usar em produção, validar as políticas RLS, o schema real de cada tabela, os fluxos de ponta a ponta e as permissões por perfil.
+
+
+## Primeiros passos do gestor
+
+Quando o banco ainda estiver vazio, o painel inicial mostra uma lista de preparação:
+1. Cadastre ao menos um motorista.
+2. Cadastre ao menos um caminhão (e as carretas utilizadas pela operação).
+3. Registre a primeira viagem depois de ter motorista e caminhão cadastrados.
+
+O cadastro operacional de motorista não cria credenciais. Para liberar acesso, associe um perfil Supabase já existente, ativo e com papel `motorista`, pela ação **Vincular conta**. O aplicativo não cria usuários nem envia convites nesse fluxo.
