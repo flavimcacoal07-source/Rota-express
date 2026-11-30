@@ -4,6 +4,7 @@ import { calculateFinance } from './finance.js';
 import { normalizeRecordValues, toDateTimeLocal } from './record-utils.js';
 import { filterAndPaginate } from './table-utils.js';
 import { getManagerSetupStatus } from './onboarding-utils.js';
+import { validateTripAssignments } from './trip-utils.js';
 import { buildCsv } from './csv-utils.js';
 import { authErrorMessage, canAccessManager, validateSupabaseConfig, availableDriverProfiles, canLinkDriverAccount, driverProfileLabel } from './auth-utils.js';
 
@@ -443,9 +444,11 @@ async function openForm(key,record=null){
  const cfg=configs[key];if(!cfg||cfg.readonly)return;
  const values=record?{...record}:{};
  if(key==='trips'&&record){
-  const {data:vehicle,error}=await supabase.from('trip_vehicles').select('id,truck_id,trailer_id').eq('trip_id',record.id).order('created_at',{ascending:false}).limit(1).maybeSingle();
+  const {data:vehicle,error}=await supabase.from('trip_vehicles').select('truck_id,trailer_id').eq('trip_id',record.id).order('created_at',{ascending:false}).limit(1).maybeSingle();
   if(error){toast('Não foi possível carregar o veículo da viagem: '+error.message,'error');return}
-  Object.assign(values,vehicle||{});
+  const vehicleValues=vehicle||{};
+  Object.assign(values,vehicleValues);
+  record={...record,...vehicleValues};
  }
  const fields=await Promise.all(cfg.fields.map(async f=>{
   const opts=f[4]&&typeof f[4]==='string'&&!['15','0'].includes(f[4])?await optionData(f[4]):[];
@@ -469,7 +472,8 @@ function includeCurrentOption(field,options,values){
  const row=table?cache[table]?.find(item=>item.id===selected):null;
  if(!row)return options;
  const label=row.full_name||row.plate||row.reference_code||(row.origin_city?`${row.origin_city} → ${row.destination_city}`:String(row.id).slice(0,8));
- return [...options,[row.id,label]];
+ const inactiveLabel=['drivers','trucks','trailers'].includes(source)&&row.active===false?' (inativo — vínculo atual)':'';
+ return [...options,[row.id,`${label}${inactiveLabel}`]];
 }
 
 function bindDriverToSource(form,sourceField,sourceTable){
@@ -506,6 +510,18 @@ function renderField(f,opts,values={}){
 async function saveForm(e,key,record=null){
  e.preventDefault();const form=e.currentTarget;const cfg=configs[key];const data={};
  for(const f of cfg.fields){const [name,,type]=f;const el=form.elements[name];if(!el)continue;let v=type==='checkbox'?el.checked:el.value;if(type==='number')v=v===''?null:Number(v);else if(v==='')v=null;data[name]=v}
+ if(key==='trips'){
+  const assignment=validateTripAssignments({
+   driverId:data.driver_id,
+   truckId:data.truck_id,
+   trailerId:data.trailer_id,
+   drivers:cache.drivers||[],
+   trucks:cache.trucks||[],
+   trailers:cache.trailers||[],
+   currentTrip:record?{driver_id:record.driver_id,truck_id:record.truck_id||null,trailer_id:record.trailer_id||null}:null
+  });
+  if(!assignment.ok){$('#form-error').textContent=assignment.message;return}
+ }
  if(key==='trips'&&data.toll_mode==='por_conta_da_empresa'&&data.toll_amount===null){$('#form-error').textContent='Informe o valor do pedágio pago pela empresa.';return}
  if(key==='fuelings'||key==='trip_expenses'){
   const linkedTrip=cache.trips?.find(row=>row.id===data.trip_id);
