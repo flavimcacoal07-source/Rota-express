@@ -6,6 +6,7 @@ import { filterAndPaginate } from './table-utils.js';
 import { getManagerSetupStatus } from './onboarding-utils.js';
 import { validateTripAssignments } from './trip-utils.js';
 import { buildCsv } from './csv-utils.js';
+import { getConnectionStatus } from './app-state-utils.js';
 import { authErrorMessage, canAccessManager, validateSupabaseConfig, availableDriverProfiles, canLinkDriverAccount, driverProfileLabel } from './auth-utils.js';
 
 const SUPABASE_PROJECT_ORIGIN = 'https://vbxkuntxukparvemwuqp.supabase.co';
@@ -77,7 +78,7 @@ const configs = {
  trip_reviews:{title:'Histórico de aprovações',table:'trip_reviews',readonly:true,cols:['created_at','trip_id','previous_status','new_status','reason']},
  document_files:{title:'Documentos',table:'document_files',readonly:true,cols:['original_name','content_type','driver_id','trip_id','created_at']}
 };
-let session=null, profile=null, current='dashboard', cache={}, modalOpen=false, tableState={};
+let session=null, profile=null, current='dashboard', cache={}, modalOpen=false, tableState={}, connectionState='unknown';
 const app=$('#app');
 function toast(msg,type='ok'){let el=$('#toast');if(!el){el=document.createElement('div');el.id='toast';document.body.append(el)}el.className=`toast ${type}`;el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),3600)}
 function showSetup(){
@@ -143,9 +144,17 @@ async function boot(){
   showLogin('Não foi possível verificar seu acesso. '+authErrorMessage(error,'Tente novamente.'));
  }
 }
+function updateConnectionState(nextState){
+ connectionState=nextState;
+ const host=$('.connection');
+ if(!host)return;
+ const status=getConnectionStatus(connectionState);
+ host.className=`connection connection-${status.state}`;
+ host.innerHTML=`<i></i>${esc(status.label)}`;
+}
 function renderShell(){
  const nav=Object.entries(labels).filter(([key])=>key!=='dashboard').map(([key,name])=>`<button class="nav-item ${current===key?'active':''}" data-page="${key}"><span class="nav-icon">${icons[key]||'·'}</span>${name}</button>`).join('');
- app.innerHTML=`<div class="app-shell"><aside class="sidebar" id="sidebar"><div class="side-brand"><div class="brand-mark small">RE</div><div><b>ROTA <span>EXPRESS</span></b><small>GESTÃO DE TRANSPORTE</small></div></div><div class="side-label">MENU PRINCIPAL</div><nav>${`<button class="nav-item ${current==='dashboard'?'active':''}" data-page="dashboard"><span class="nav-icon">⌂</span>Visão geral</button>`}${nav}</nav><div class="side-bottom"><div class="connection"><i></i>Banco de dados conectado</div><div class="user-mini"><div class="avatar">${esc((profile.full_name||'G').slice(0,1).toUpperCase())}</div><div><b>${esc(profile.full_name)}</b><small>Gestor</small></div></div><button class="logout" id="logout">↪ Sair da conta</button></div></aside><main class="main-area"><header class="topbar"><button class="menu-toggle" id="menu">☰</button><div><div class="eyebrow gold">ROTA EXPRESS</div><div class="top-title">${labels[current]||'Visão geral'}</div></div><div class="top-right"><span class="role-pill">GESTOR</span><span class="today">${new Date().toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}</span></div></header><section class="content" id="content"><div class="loading">Carregando dados…</div></section></main></div><div id="modal-root"></div>`;
+ app.innerHTML=`<div class="app-shell"><aside class="sidebar" id="sidebar"><div class="side-brand"><div class="brand-mark small">RE</div><div><b>ROTA <span>EXPRESS</span></b><small>GESTÃO DE TRANSPORTE</small></div></div><div class="side-label">MENU PRINCIPAL</div><nav>${`<button class="nav-item ${current==='dashboard'?'active':''}" data-page="dashboard"><span class="nav-icon">⌂</span>Visão geral</button>`}${nav}</nav><div class="side-bottom"><div class="connection connection-${connectionState}"><i></i>${esc(getConnectionStatus(connectionState).label)}</div><div class="user-mini"><div class="avatar">${esc((profile.full_name||'G').slice(0,1).toUpperCase())}</div><div><b>${esc(profile.full_name)}</b><small>Gestor</small></div></div><button class="logout" id="logout">↪ Sair da conta</button></div></aside><main class="main-area"><header class="topbar"><button class="menu-toggle" id="menu">☰</button><div><div class="eyebrow gold">ROTA EXPRESS</div><div class="top-title">${labels[current]||'Visão geral'}</div></div><div class="top-right"><span class="role-pill">GESTOR</span><span class="today">${new Date().toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}</span></div></header><section class="content" id="content"><div class="loading">Carregando dados…</div></section></main></div><div id="modal-root"></div>`;
  $$('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));
  $('#logout').addEventListener('click',async()=>{await supabase.auth.signOut();session=null;profile=null;showLogin()});
  $('#menu').addEventListener('click',()=>$('#sidebar').classList.toggle('open'));
@@ -169,9 +178,11 @@ async function fetchAllRows(table, columns, pageSize=500, orderColumn='id', asce
  }
 }
 async function loadPage(){
- const host=$('#content');host.innerHTML='<div class="loading">Consultando o banco de dados…</div>';
- try{if(current==='dashboard'){await dashboard(host);return}
-  if(current==='finance'){await financeDashboard(host);return}
+ const host=$('#content');
+ updateConnectionState('checking');
+ host.innerHTML='<div class="loading">Consultando o banco de dados…</div>';
+ try{if(current==='dashboard'){await dashboard(host);updateConnectionState('connected');return}
+  if(current==='finance'){await financeDashboard(host);updateConnectionState('connected');return}
   const cfg=configs[current];if(!cfg){host.innerHTML='<div class="panel empty-state">Módulo não configurado.</div>';return}
   const rows=await query(cfg.table);
   const relatedTables = {
@@ -186,7 +197,8 @@ async function loadPage(){
   };
   await Promise.all((relatedTables[current]||[]).map(table=>cache[table]?Promise.resolve(cache[table]):query(table)));
   await renderTable(host,cfg,rows);
- }catch(e){host.innerHTML=`<div class="panel empty-state"><b>Não foi possível carregar os dados</b><p>${esc(e.message||e)}</p><small>Verifique sua conexão e as permissões de acesso.</small></div>`}
+  updateConnectionState('connected');
+ }catch(e){updateConnectionState('error');host.innerHTML=`<div class="panel empty-state"><b>Não foi possível carregar os dados</b><p>${esc(e.message||e)}</p><small>Verifique sua conexão e as permissões de acesso.</small></div>`}
 }
 function renderManagerSetup(setup){
  if(!setup.show)return '';
@@ -206,7 +218,8 @@ async function dashboard(host){
  const counts={};results.forEach((r,i)=>{if(r.error)throw r.error;counts[names[i]]=r.count||0});
  const setup=getManagerSetupStatus(counts);
  const {data:pending,error}=await supabase.from('trips').select('id,origin_city,origin_state,destination_city,destination_state,trip_date,freight_gross,status').eq('status','pendente').order('submitted_at',{ascending:false}).limit(6);if(error)throw error;
- const {data:recent}=await supabase.from('trips').select('id,origin_city,destination_city,trip_date,freight_gross,status').order('created_at',{ascending:false}).limit(5);
+ const {data:recent,error:recentError}=await supabase.from('trips').select('id,origin_city,destination_city,trip_date,freight_gross,status').order('created_at',{ascending:false}).limit(5);
+  if(recentError)throw recentError;
  host.innerHTML=`<div class="page-heading"><div><span class="eyebrow gold">RESUMO OPERACIONAL</span><h1>Bom dia, ${esc((profile.full_name||'Gestor').split(' ')[0])}</h1><p class="muted">Acompanhe os principais indicadores da operação.</p></div><button class="primary" id="new-trip">＋ Nova viagem</button></div><div class="stats-grid">${[['Motoristas',counts.drivers,'Cadastros'],['Caminhões',counts.trucks,'Veículos'],['Carretas',counts.trailers,'Implementos'],['Viagens',counts.trips,'Registros'],['Abastecimentos',counts.fuelings,'Lançamentos'],['Despesas',counts.trip_expenses,'Lançamentos'],['Adiantamentos',counts.driver_advances,'Registros'],['Manutenções',counts.maintenance_records,'Registros']].map((x,i)=>`<article class="stat-card ${i===3?'accent':''}"><span>${x[0]}</span><strong>${x[1]}</strong><small>${x[2]} no banco de dados</small></article>`).join('')}</div>${renderManagerSetup(setup)}<div class="dashboard-grid"><section class="panel"><div class="panel-head"><div><b>Viagens aguardando aprovação</b><small>${pending.length} pendente(s)</small></div><button class="link-button" data-page="trips">Ver viagens →</button></div>${pending.length?pending.map(t=>`<div class="recent-row"><div><b>${esc(t.origin_city)} → ${esc(t.destination_city)}</b><small>${date(t.trip_date)} · ${esc(t.origin_state)} / ${esc(t.destination_state)}</small></div><div class="recent-value">${money(t.freight_gross)}<br><span class="status warning">Pendente</span></div></div>`).join(''):'<div class="empty-state compact">Nenhuma viagem aguardando aprovação.</div>'}</section><section class="panel"><div class="panel-head"><div><b>Acesso rápido</b><small>Atalhos operacionais</small></div></div><div class="quick-links">${[['drivers','♙','Cadastrar motorista'],['trucks','▣','Cadastrar caminhão'],['trailers','▤','Cadastrar carreta'],['trips','⇄','Consultar viagens'],['finance','R$','Resumo financeiro'],['driver_advances','＋','Lançar adiantamento']].map(x=>`<button data-page="${x[0]}"><span>${x[1]}</span>${x[2]}<i>›</i></button>`).join('')}</div></section></div><section class="panel recent-panel"><div class="panel-head"><div><b>Viagens recentes</b><small>Últimos registros</small></div></div>${recent?.length?recent.map(t=>`<div class="recent-row"><div><b>${esc(t.origin_city)} → ${esc(t.destination_city)}</b><small>${date(t.trip_date)}</small></div><div class="recent-value">${money(t.freight_gross)}<br><span class="status">${statusName(t.status)}</span></div></div>`).join(''):'<div class="empty-state compact">Nenhuma viagem cadastrada.</div>'}</section>`;
  $('#new-trip').onclick=()=>openForm('trips');
  $$('[data-setup-create]',host).forEach(button=>button.addEventListener('click',()=>openForm(button.dataset.setupCreate)));
