@@ -152,12 +152,32 @@ function updateConnectionState(nextState){
  host.className=`connection connection-${status.state}`;
  host.innerHTML=`<i></i>${esc(status.label)}`;
 }
+function closeSidebar(){
+ const sidebar=$('#sidebar');
+ const scrim=$('#sidebar-scrim');
+ const toggle=$('#menu');
+ sidebar?.classList.remove('open');
+ scrim?.classList.remove('visible');
+ document.body.classList.remove('menu-open');
+ toggle?.setAttribute('aria-expanded','false');
+ toggle?.setAttribute('aria-label','Abrir menu');
+}
 function renderShell(){
+ closeSidebar();
  const nav=Object.entries(labels).filter(([key])=>key!=='dashboard').map(([key,name])=>`<button class="nav-item ${current===key?'active':''}" data-page="${key}"><span class="nav-icon">${icons[key]||'·'}</span>${name}</button>`).join('');
- app.innerHTML=`<div class="app-shell"><aside class="sidebar" id="sidebar"><div class="side-brand"><div class="brand-mark small">RE</div><div><b>ROTA <span>EXPRESS</span></b><small>GESTÃO DE TRANSPORTE</small></div></div><div class="side-label">MENU PRINCIPAL</div><nav>${`<button class="nav-item ${current==='dashboard'?'active':''}" data-page="dashboard"><span class="nav-icon">⌂</span>Visão geral</button>`}${nav}</nav><div class="side-bottom"><div class="connection connection-${connectionState}"><i></i>${esc(getConnectionStatus(connectionState).label)}</div><div class="user-mini"><div class="avatar">${esc((profile.full_name||'G').slice(0,1).toUpperCase())}</div><div><b>${esc(profile.full_name)}</b><small>Gestor</small></div></div><button class="logout" id="logout">↪ Sair da conta</button></div></aside><main class="main-area"><header class="topbar"><button class="menu-toggle" id="menu">☰</button><div><div class="eyebrow gold">ROTA EXPRESS</div><div class="top-title">${labels[current]||'Visão geral'}</div></div><div class="top-right"><span class="role-pill">GESTOR</span><span class="today">${new Date().toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}</span></div></header><section class="content" id="content"><div class="loading">Carregando dados…</div></section></main></div><div id="modal-root"></div>`;
+ app.innerHTML=`<div class="app-shell"><aside class="sidebar" id="sidebar"><div class="side-brand"><div class="brand-mark small">RE</div><div><b>ROTA <span>EXPRESS</span></b><small>GESTÃO DE TRANSPORTE</small></div></div><div class="side-label">MENU PRINCIPAL</div><nav>${`<button class="nav-item ${current==='dashboard'?'active':''}" data-page="dashboard"><span class="nav-icon">⌂</span>Visão geral</button>`}${nav}</nav><div class="side-bottom"><div class="connection connection-${connectionState}"><i></i>${esc(getConnectionStatus(connectionState).label)}</div><div class="user-mini"><div class="avatar">${esc((profile.full_name||'G').slice(0,1).toUpperCase())}</div><div><b>${esc(profile.full_name)}</b><small>Gestor</small></div></div><button class="logout" id="logout">↪ Sair da conta</button></div></aside><button class="sidebar-scrim" id="sidebar-scrim" type="button" aria-label="Fechar menu"></button><main class="main-area"><header class="topbar"><button class="menu-toggle" id="menu" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Abrir menu">☰</button><div><div class="eyebrow gold">ROTA EXPRESS</div><div class="top-title">${labels[current]||'Visão geral'}</div></div><div class="top-right"><span class="role-pill">GESTOR</span><span class="today">${new Date().toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}</span></div></header><section class="content" id="content"><div class="loading">Carregando dados…</div></section></main></div><div id="modal-root"></div>`;
  $$('[data-page]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));
  $('#logout').addEventListener('click',async()=>{await supabase.auth.signOut();session=null;profile=null;showLogin()});
- $('#menu').addEventListener('click',()=>$('#sidebar').classList.toggle('open'));
+ $('#menu').addEventListener('click',()=>{
+  const shouldOpen=!$('#sidebar').classList.contains('open');
+  if(!shouldOpen){closeSidebar();return}
+  $('#sidebar').classList.add('open');
+  $('#sidebar-scrim').classList.add('visible');
+  document.body.classList.add('menu-open');
+  $('#menu').setAttribute('aria-expanded','true');
+  $('#menu').setAttribute('aria-label','Fechar menu');
+ });
+ $('#sidebar-scrim').addEventListener('click',closeSidebar);
 }
 async function navigate(page){current=page;renderShell();await loadPage()}
 async function query(table,select='*'){
