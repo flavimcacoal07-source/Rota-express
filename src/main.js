@@ -8,6 +8,7 @@ import { validateTripAssignments } from './trip-utils.js';
 import { buildCsv } from './csv-utils.js';
 import { getConnectionStatus } from './app-state-utils.js';
 import { authErrorMessage, canAccessManager, validateSupabaseConfig, availableDriverProfiles, canLinkDriverAccount, driverProfileLabel } from './auth-utils.js';
+import { buildAdvanceSettlementRpcArgs, buildTripReviewRpcArgs } from './rpc-utils.js';
 
 const SUPABASE_PROJECT_ORIGIN = 'https://vbxkuntxukparvemwuqp.supabase.co';
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
@@ -453,13 +454,33 @@ async function deleteRecord(key,id){
 
 function columnLabel(c){return ({full_name:'Nome',cpf:'CPF',phone:'Telefone',commission_percent:'Comissão (%)',commission_percent_snapshot:'Comissão histórica (%)',active:'Ativo',plate:'Placa',description:'Descrição',arla_32_enabled:'ARLA 32',trip_date:'Data',driver_id:'Motorista',origin_city:'Origem',destination_city:'Destino',freight_gross:'Frete bruto',distance_km:'Distância (km)',toll_mode:'Responsável pelo pedágio',toll_amount:'Valor do pedágio',status:'Situação',fueling_at:'Data',fuel_type:'Tipo',liters:'Litros',unit_price:'Preço/L',total_amount:'Total',full_tank:'Tanque cheio',category:'Categoria',amount:'Valor',expense_at:'Data',reference_code:'Referência',advance_date:'Data',settled_at:'Data acerto',advance_id:'Adiantamento',amount_applied:'Valor aplicado',maintenance_date:'Data',truck_id:'Caminhão',trailer_id:'Carreta',next_due_date:'Próxima revisão',odometer_km:'Odômetro (km)',created_at:'Data',trip_id:'Viagem',notes:'Observações',previous_status:'Situação anterior',new_status:'Nova situação',original_name:'Arquivo',content_type:'Tipo arquivo',reason:'Motivo'})[c]||c}
 function tripActions(r){if(r.status==='rascunho')return `<button class="mini-action approve" data-action="pendente" data-id="${r.id}">Enviar</button>`;if(r.status==='pendente')return `<button class="mini-action approve" data-action="aprovada" data-id="${r.id}">Aprovar</button><button class="mini-action return" data-action="devolvida" data-id="${r.id}">Devolver</button>`;return `<span class="status">${statusName(r.status)}</span>`}
-async function updateTrip(id,status){let reason=null;if(status==='devolvida'){reason=prompt('Informe o motivo da devolução:');if(!reason?.trim())return}
+async function updateTrip(id,status){
+ let reason=null;
+ if(status==='devolvida'){
+  reason=prompt('Informe o motivo da devolução:');
+  if(!reason?.trim())return;
+ }
+ if(status==='aprovada'||status==='devolvida'){
+  try{
+   const args=buildTripReviewRpcArgs({tripId:id,newStatus:status,reason});
+   const {error}=await supabase.rpc('review_trip',args);
+   if(error)throw error;
+   toast('Situação da viagem atualizada.');
+  }catch(error){
+   toast(authErrorMessage(error,'Não foi possível conferir a viagem.'),'error');
+  }
+  await loadPage();
+  return;
+ }
  const {data:currentTrip,error:readError}=await supabase.from('trips').select('status').eq('id',id).single();
  if(readError){toast(readError.message,'error');return}
- const update={status,updated_at:new Date().toISOString()};if(status==='pendente')update.submitted_at=new Date().toISOString();if(status==='aprovada'){update.approved_at=new Date().toISOString();update.approved_by=session.user.id}else if(status==='devolvida')update.returned_reason=reason;
- const {error}=await supabase.from('trips').update(update).eq('id',id);if(error){toast(error.message,'error');return}
- const {error:logError}=await supabase.from('trip_reviews').insert({trip_id:id,reviewer_id:session.user.id,previous_status:currentTrip.status,new_status:status,reason});
- if(logError){toast('Viagem atualizada, mas o histórico não foi gravado: '+logError.message,'error')}else toast('Situação da viagem atualizada.');
+ const update={status,updated_at:new Date().toISOString()};
+ if(status==='pendente')update.submitted_at=new Date().toISOString();
+ const {error}=await supabase.from('trips').update(update).eq('id',id);
+ if(error){toast(error.message,'error');return}
+ const {error:logError}=await supabase.from('trip_reviews').insert({trip_id:id,reviewer_id:session.user.id,previous_status:currentTrip.status,new_status:status,reason:null});
+ if(logError){toast('Viagem enviada, mas o histórico não foi gravado: '+logError.message,'error')}
+ else toast('Viagem enviada para aprovação.');
  await loadPage();
 }
 async function optionData(source){
@@ -543,7 +564,22 @@ function renderField(f,opts,values={}){
 async function saveForm(e,key,record=null){
  e.preventDefault();const form=e.currentTarget;const cfg=configs[key];const data={};
  for(const f of cfg.fields){const [name,,type]=f;const el=form.elements[name];if(!el)continue;let v=type==='checkbox'?el.checked:el.value;if(type==='number')v=v===''?null:Number(v);else if(v==='')v=null;data[name]=v}
- if(key==='trips'){
+ if(key==='advance_settlements'){
+  try{
+   const rpcName=record?'update_advance_settlement':'apply_advance_settlement';
+   const args=buildAdvanceSettlementRpcArgs({
+    settlementId:record?.id,
+    advanceId:payload.advance_id,
+    amountApplied:payload.amount_applied,
+    settledAt:payload.settled_at,
+    tripId:payload.trip_id
+   });
+   const {error:rpcError}=await supabase.rpc(rpcName,args);
+   error=rpcError;
+  }catch(rpcError){
+   error=rpcError;
+  }
+ }else if(key==='trips'){
   const assignment=validateTripAssignments({
    driverId:data.driver_id,
    truckId:data.truck_id,
