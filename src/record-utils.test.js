@@ -61,3 +61,14 @@ test('prepara valor ISO para campo datetime-local sem deslocar o instante', () =
   const local = toDateTimeLocal(iso);
   assert.equal(new Date(local).toISOString(), iso);
 });
+
+test('gera data YYYY-MM-DD usando o calendário local, sem converter para UTC', async () => {
+  const { toLocalDateInput } = await import('./record-utils.js');
+  const localDate = new Date(2026, 11, 2, 23, 45, 0);
+  assert.equal(toLocalDateInput(localDate), '2026-12-02');
+});
+
+test('retorna vazio para data inválida no campo de data local', async () => {
+  const { toLocalDateInput } = await import('./record-utils.js');
+  assert.equal(toLocalDateInput('data inválida'), '');
+});
