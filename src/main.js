@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
 import { calculateFinance } from './finance.js';
-import { normalizeRecordValues, toDateTimeLocal } from './record-utils.js';
+import { normalizeRecordValues, toDateTimeLocal, toLocalDateInput } from './record-utils.js';
 import { filterAndPaginate } from './table-utils.js';
 import { getManagerSetupStatus } from './onboarding-utils.js';
 import { validateTripAssignments } from './trip-utils.js';
@@ -28,7 +28,7 @@ const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = v => Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const date = v => v ? new Date(`${String(v).slice(0,10)}T12:00:00`).toLocaleDateString('pt-BR') : '—';
-const today = () => new Date().toISOString().slice(0,10);
+const today = () => toLocalDateInput();
 const labels = {
  dashboard:'Visão geral', finance:'Financeiro', trips:'Viagens', drivers:'Motoristas', trucks:'Caminhões', trailers:'Carretas',
  fuelings:'Abastecimentos', trip_expenses:'Despesas', driver_advances:'Adiantamentos',
