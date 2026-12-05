@@ -49,3 +49,8 @@ Quando o banco ainda estiver vazio, o painel inicial mostra uma lista de prepara
 3. Registre a primeira viagem depois de ter motorista e caminhão cadastrados.
 
 O cadastro operacional de motorista não cria credenciais. Para liberar acesso, associe um perfil Supabase já existente, ativo e com papel `motorista`, pela ação **Vincular conta**. O aplicativo não cria usuários nem envia convites nesse fluxo.
+
+
+## Acesso de avaliação pela Vercel
+
+O passo a passo para gerar uma implantação **Preview** sem alterar a branch de produção está em [`docs/ACESSO-PREVIEW-VERCEL.md`](docs/ACESSO-PREVIEW-VERCEL.md). Ele descreve as variáveis públicas do Supabase e a liberação do domínio no Auth. Não compartilhe chaves ou senhas.
